@@ -1,0 +1,89 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<title>RubberDuckAgent</title>
+		<style>
+body { font-family: monospace; background: #111; color: #eee; display: flex; justify-content: center; }
+.wrap { width: 900px; display: grid; grid-template-rows: auto 400px auto; gap: 12px; margin-top: 20px; }
+.panel { border: 2px solid #ffc107; border-radius: 12px; padding: 12px; background: #1a1a1a; }
+.chat { border-color: #00bcd4; overflow-y: auto; }
+.row { display: flex; justify-content: space-between; align-items: center; }
+.bar { height: 12px; background: #333; border-radius: 6px; overflow: hidden; }
+.fill { height: 100%; background: #6ee7b7; transition: width 0.3s; }
+input { flex: 1; padding: 10px; border: 2px solid #22c55e; border-radius: 8px; background: #000; color: #eee; }
+button { margin-left: 8px; padding: 10px 14px; border: none; border-radius: 8px; background: #22c55e; font-weight: 700; cursor: pointer; }
+.msg-user{ color:#c084fc } .msg-duck{ color:#22c55e }
+		</style>
+	</head>
+	<body>
+		<div class="wrap">
+			<div id="pet" class="panel"></div>
+			<div id="chat" class="panel chat"></div>
+			<div class="row">
+				<input id="msg" placeholder="Talk to your duck...">
+				<button id="send">Send</button>
+			</div>
+		</div>
+
+		<script>
+			const petBox=document.getElementById("pet")
+			const chat=document.getElementById("chat")
+			const msg=document.getElementById("msg")
+			const btn=document.getElementById("send")
+
+			let ws;
+			function connect(){
+				ws=new WebSocket("ws://localhost:8000/ws");
+				ws.onopen=()=>console.log("WebSocket connected")
+				ws.onmessage = (e)=>{
+				  const d = JSON.parse(e.data)
+				  if(d.event === "state") renderPet(d)
+				  else if(d.event === "agent_message") {
+					 addMsg("duck", d.reply)
+					 renderPet(d)
+				  }
+				}
+
+				ws.onclose=()=>setTimeout(connect,2000)
+			}
+			connect()
+
+			async function renderPet(d){
+				const {pet,ascii,xp}=d
+				const pct=Math.floor((xp.cur/xp.total)*100)
+				petBox.innerHTML=`
+					<div class="row"><div><b>🐤 ${pet.name}</b> (${pet.form} Lv.${pet.level})</div>
+					<div>Mood: <b>${pet.mood}</b></div></div>
+					<pre style="margin:10px 0">${ascii}</pre>
+					<div class="bar"><div class="fill" style="width:${pct}%"></div></div>
+					<div style="font-size:12px">${xp.cur}/${xp.total} (${pct}%)</div>`
+			}
+
+			function addMsg(role,text){
+					const div=document.createElement("div")
+					div.className=`msg-${role}`
+					div.textContent=`${role==="user"?">":"🐤"} ${text}`
+					chat.appendChild(div)
+					chat.scrollTop=chat.scrollHeight
+					}
+
+				btn.onclick = async() => {
+					const text = msg.value.trim()
+					if (!text) return
+					addMsg("user", text)
+					msg.value = ""
+					const r = await fetch("http://localhost:8000/chat", {
+						method:"POST",
+						headers: { "Content-Type": "application/json" },
+						body:JSON.stringify({ msg: text })
+					})
+					const j = await r.json()
+					addMsg("duck", j.reply)
+				}
+				msg.addEventListener("keydown", e => {
+				if(e.key==="Enter") btn.click()
+				})
+		</script>
+	</body>
+</html>

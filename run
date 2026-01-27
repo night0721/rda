@@ -1,0 +1,5 @@
+#!/bin/sh
+
+source env/bin/activate
+export GEMINI_API_KEY=
+uvicorn main:app --reload --port 8000
