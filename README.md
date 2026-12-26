@@ -64,7 +64,8 @@ Example messages:
 
 # Building
 ```sh
-# Run this to start tracking your shell activity or add this to your rc file
+# Only if you do not use 90s: run this to start tracking your shell activity or add
+# this to your rc file
 export PROMPT_COMMAND='python3 -c "import sensors.shell as s; s.record_command_exec()"'
 git clone https://github.com/night0721/rda
 cd rda

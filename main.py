@@ -19,11 +19,12 @@ handler, observer = idle.start_watcher(".")
 
 
 def read_sensors():
+    activity = shell.get_shell_activity()
     return {
         "git": git.get_git_stats(),
         "system": system.get_system_metrics(),
-        "shell": shell.get_shell_activity(),
-        "idle": idle.get_idle_state(handler),
+        "shell": activity,
+        "idle": idle.get_idle_state(handler, activity["last_command"]),
     }
 
 
