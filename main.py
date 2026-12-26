@@ -2,13 +2,14 @@ import asyncio
 import os
 import random
 from typing import Literal
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from pet.state import Pet
 from sensors import git, system, shell, idle, record
 from brain import ai
+from brain.insights import report
 
 app = FastAPI()
 # The dashboard shows your shell history, so other websites must not read it:
@@ -153,6 +154,11 @@ async def chat(data: Message):
         print(f"Gemini error: {e}")
         return {"reply": "Gemini did not answer. The terminal running rda has "
                          "the reason."}
+
+
+@app.get("/api/insights")
+def insights(days: int = Query(30, ge=0, le=3650)):
+    return report(days)
 
 
 @app.get("/")
