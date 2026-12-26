@@ -10,7 +10,9 @@ class FileWatcher(FileSystemEventHandler):
 
     def on_any_event(self, event):
         if not event.is_directory:
-            if not event.src_path.endswith(('.json', '.log')):
+            # rda writes to storage itself, that is not you being active
+            if ('/storage/' not in event.src_path
+                    and not event.src_path.endswith(('.json', '.log'))):
                 self.last_change = time.time()
 
 

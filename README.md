@@ -19,6 +19,18 @@ It watches your coding activity, system stats, and git commits — then reacts w
 - Plugin system for custom behaviors
 
 # Usage
+## Recording
+rda takes a reading of the machine every minute while it runs and keeps it in
+`storage/rda.db`, along with the time and place of saves, prompts, commits and
+crashes, since their own records expire. Shell and Firefox history are not
+copied.
+
+To record all day, start `./run` with your session. To record without the web
+server, start this instead (it needs no packages, and running both is fine):
+```sh
+cd /path/to/rda && python -m sensors.record &
+```
+
 ## Information
 ### XP System
 Your actions directly affect the duck’s growth:

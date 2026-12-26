@@ -7,7 +7,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from pet.state import Pet
-from sensors import git, system, shell, idle
+from sensors import git, system, shell, idle, record
 from brain import ai
 
 app = FastAPI()
@@ -86,12 +86,20 @@ Make it sound natural, sarcastic, or supportive depending on the situation.
 active_ws = set()
 
 
+async def record_loop():
+    recorder = record.Recorder()
+    while True:
+        await asyncio.sleep(record.until_next_minute())
+        await asyncio.to_thread(recorder.tick)
+
+
 tasks = set()
 
 
 @app.on_event("startup")
 async def start_loops():
     # asyncio only keeps weak references to tasks, so hold on to them
+    tasks.add(asyncio.create_task(record_loop()))
     if ai.available():
         tasks.add(asyncio.create_task(agent_think_loop()))
 
