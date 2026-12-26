@@ -1,3 +1,4 @@
+import os
 import time
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
@@ -16,7 +17,8 @@ class FileWatcher(FileSystemEventHandler):
 def start_watcher(path="."):
     handler = FileWatcher()
     observer = Observer()
-    observer.schedule(handler, path=path, recursive=True)
+    # watchdog warns about every nested folder when given a relative path
+    observer.schedule(handler, path=os.path.abspath(path), recursive=True)
     observer.start()
     return handler, observer
 
