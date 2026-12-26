@@ -8,6 +8,7 @@ from rich.panel import Panel
 console = Console()
 
 SAVE_PATH = "storage/memory.json"
+VERSION = 2  # XP was random before this
 
 FORMS = {
     "happy": [
@@ -115,9 +116,15 @@ FORMS = {
 }
 
 
+def xp_for(level):
+    """XP a level starts at. Each one takes 50 more than the one before."""
+    return 25 * level * (level - 1)
+
+
 class Pet:
     def __init__(self, name="Quackster"):
         self.state = {
+            "version": VERSION,
             "name": name,
             "xp": 0,
             "level": 1,
@@ -130,9 +137,12 @@ class Pet:
 
     # ---------------------- Level + XP ----------------------
 
-    def add_xp(self, amount):
-        self.state["xp"] += amount
-        new_level = 1 + self.state["xp"] // 50
+    def set_xp(self, xp):
+        # Hands-on time is an estimate that can shift, but a duck never shrinks
+        self.state["xp"] = max(self.state["xp"], xp)
+        new_level = self.state["level"]
+        while self.state["xp"] >= xp_for(new_level + 1):
+            new_level += 1
         leveled_up = new_level > self.state["level"]
         if leveled_up:
             self.state["level"] = new_level
@@ -141,10 +151,9 @@ class Pet:
         return leveled_up
 
     def xp_to_next(self):
-        current_xp = self.state["xp"]
-        base = (self.state["level"] - 1) * 50
-        next_lv = self.state["level"] * 50
-        return current_xp - base, next_lv - base
+        base = xp_for(self.state["level"])
+        next_lv = xp_for(self.state["level"] + 1)
+        return self.state["xp"] - base, next_lv - base
 
     def check_evolution(self):
         lvl = self.state["level"]
@@ -251,7 +260,12 @@ class Pet:
         if os.path.exists(SAVE_PATH):
             try:
                 with open(SAVE_PATH) as f:
-                    self.state.update(json.load(f))
+                    saved = json.load(f)
+                if saved.get("version", 1) < VERSION:
+                    for key in ("xp", "level", "form"):
+                        saved.pop(key, None)
+                    saved["version"] = VERSION
+                self.state.update(saved)
             except Exception:
                 pass
         else:

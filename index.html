@@ -38,7 +38,7 @@ code { font-family: var(--mono); font-size: 12.5px; }
 .top { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 12px 20px; }
 .who { width: 270px; white-space: nowrap; }
 .who > * { overflow: hidden; text-overflow: ellipsis; }
-.xp { width: 120px; }
+.xp { width: 190px; white-space: nowrap; }
 .xp-track { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .xp-fill { height: 100%; width: 0; background: var(--duck); transition: width .3s; }
 .range { display: flex; border: 1px solid var(--ink-2); border-radius: 8px; overflow: hidden; }
@@ -155,10 +155,11 @@ td.cut { max-width: 0; width: 30%; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1099px) {
 	.top { column-gap: 16px; }
 	.who { width: 220px; }
+	.xp { width: 110px; }
+	#today { display: none; }
 }
 @media (max-width: 699px) {
 	.tabs { margin-left: 0; }
-	.xp { width: 100px; }
 	#projects-box .scroll { max-height: 60vh; }
 	.time th:nth-child(2), .time .bar { display: none; }
 	.chat { order: 1; }
@@ -172,9 +173,9 @@ td.cut { max-width: 0; width: 30%; overflow: hidden; text-overflow: ellipsis; }
 				<h1 id="name">Your duck</h1>
 				<p class="quiet" id="mood">Waking up</p>
 			</div>
-			<div class="xp">
+			<div class="xp" id="xp-box">
 				<div class="xp-track"><div class="xp-fill" id="xp"></div></div>
-				<p class="quiet" id="xp-text">XP</p>
+				<p class="quiet"><span id="xp-text">XP</span><span id="today"></span></p>
 			</div>
 			<p class="summary" id="summary"></p>
 			<div class="range tabs" role="radiogroup" aria-label="View">
@@ -296,7 +297,7 @@ td.cut { max-width: 0; width: 30%; overflow: hidden; text-overflow: ellipsis; }
 				ws.onclose = () => setTimeout(connect, 2000)
 			}
 
-			function renderPet({ pet, ascii, xp }) {
+			function renderPet({ pet, ascii, xp, today }) {
 				// The art carries a quip after the beak, which reads better as a caption
 				let quip = ""
 				const art = ascii.split("\n").filter(l => l.trim()).map(line => {
@@ -310,6 +311,11 @@ td.cut { max-width: 0; width: 30%; overflow: hidden; text-overflow: ellipsis; }
 				$("mood").textContent = `Feeling ${pet.mood}. ${quip}`
 				$("xp").style.width = `${xp.cur / xp.total * 100}%`
 				$("xp-text").textContent = `${xp.cur} of ${xp.total} XP`
+				if (today) {
+					const kinds = Object.entries(today).filter(([, n]) => n)
+					$("today").textContent = `, +${kinds.reduce((sum, [, n]) => sum + n, 0)} today`
+					$("xp-box").title = kinds.map(([kind, n]) => `+${n} for ${kind}`).join("\n")
+				}
 				if (data && !data.empty) float()
 			}
 

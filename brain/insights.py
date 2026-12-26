@@ -4,7 +4,7 @@ import difflib
 import os
 import re
 import time
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, namedtuple
 
 from brain import machine
 from sensors import firefox, git, runlog, signs, store
@@ -18,6 +18,9 @@ CRASHES = {132: "illegal instruction", 134: "aborted", 135: "bus error",
 SECRET = re.compile(
     r"(?i)(pass(word|wd)?|secret|token|api[-_]?key|authorization|bearer)"
     r"|://[^/\s]+:[^@\s]+@|[A-Za-z0-9_\-+/=]{32,}")
+
+# commits has the times per repository, last when you were in each
+History = namedtuple("History", "runs prompts saves commits states last root_of")
 
 _repos = {"at": 0, "key": None, "data": {}}
 
@@ -435,6 +438,33 @@ def activity(sources, begin, now):
     return {"unit": unit, "slots": slots, "rows": rows}
 
 
+def history(now):
+    """Everything known about your work, as far back as each source goes."""
+    runs = runlog.load_runs()
+    start = runs[0].end if runs else 0
+    prompts = store.remember("prompt", signs.claude_prompts())
+    saves = store.remember("save", signs.nvim_saves())
+
+    # Unfinished work counts however long ago it was, so ask every repo you
+    # have been in and not only the ones from this period
+    seen = {}
+    for t, cwd in [(r.end, r.cwd) for r in runs] + prompts + saves:
+        if start <= t <= now:
+            seen[cwd] = max(t, seen.get(cwd, 0))
+    root_of = {cwd: runlog.repo_root(cwd) for cwd in seen}
+    last = {}
+    for cwd, t in seen.items():
+        if root_of[cwd]:
+            last[root_of[cwd]] = max(t, last.get(root_of[cwd], 0))
+    states = repo_state(last)
+    commits = defaultdict(list)
+    for t, root in store.remember("commit", [
+            (c, root) for root, state in states.items()
+            for c in state["commits"]]):
+        commits[root].append(t)
+    return History(runs, prompts, saves, commits, states, last, root_of)
+
+
 def report(days=30, now=None):
     """Everything the dashboard shows. days=0 means the whole log."""
     now = now or time.time()
@@ -451,27 +481,10 @@ def report(days=30, now=None):
     runs = [r for r in every if since <= r.end <= now]
     aliases = runlog.load_aliases()
 
-    all_prompts = store.remember("prompt", signs.claude_prompts())
-    prompts = [p for p in all_prompts if every[0].end <= p[0] <= now]
-    saves = [s for s in store.remember("save", signs.nvim_saves())
-             if every[0].end <= s[0] <= now]
-
-    # Unfinished work counts however long ago it was, so ask every repo you
-    # have been in and not only the ones from this period
-    seen = {}
-    for t, cwd in [(r.end, r.cwd) for r in every] + prompts + saves:
-        seen[cwd] = max(t, seen.get(cwd, 0))
-    root_of = {cwd: runlog.repo_root(cwd) for cwd in seen}
-    last_ever = {}
-    for cwd, t in seen.items():
-        if root_of[cwd]:
-            last_ever[root_of[cwd]] = max(t, last_ever.get(root_of[cwd], 0))
-    states = repo_state(last_ever)
-    commits_by_root = defaultdict(list)
-    for t, root in store.remember("commit", [
-            (c, root) for root, state in states.items()
-            for c in state["commits"]]):
-        commits_by_root[root].append(t)
+    past = history(now)
+    commits_by_root, states, root_of = past.commits, past.states, past.root_of
+    prompts, saves = ([e for e in events if every[0].end <= e[0] <= now]
+                      for events in (past.prompts, past.saves))
 
     # Time per day and per project
     life = prompts + saves + [(c, root) for root, times
@@ -491,7 +504,7 @@ def report(days=30, now=None):
         commit_days.update(dt.date.fromtimestamp(c) for c in commits)
         repos.append({
             "name": os.path.basename(root), "path": short(root),
-            "seconds": round(per_root[root]), "last": last_ever[root],
+            "seconds": round(per_root[root]), "last": past.last[root],
             "repo": True, "mine": state["mine"], "commits": len(commits),
             "dirty": state["dirty"], "unpushed": state["unpushed"]})
         if per_root[root] or commits:
@@ -535,7 +548,7 @@ def report(days=30, now=None):
     sources = [("Commands", [r.end for r in every]),
                ("Web pages", [v.at for v in visits]),
                ("Commits", [t for ts in commits_by_root.values() for t in ts]),
-               ("Claude prompts", [t for t, _ in all_prompts])]
+               ("Claude prompts", [t for t, _ in past.prompts])]
     oldest = begin
     if days == 0:
         oldest = dt.date.fromtimestamp(

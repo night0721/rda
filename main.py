@@ -1,6 +1,5 @@
 import asyncio
 import os
-import random
 from typing import Literal
 from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -8,7 +7,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from pet.state import Pet
 from sensors import git, system, shell, idle, record
-from brain import ai
+from brain import ai, xp
 from brain.insights import report
 
 app = FastAPI()
@@ -29,6 +28,12 @@ def read_sensors():
         "shell": activity,
         "idle": idle.get_idle_state(handler, activity["last_command"]),
     }
+
+
+def pet_message(event, **extra):
+    cur, total = duck.xp_to_next()
+    return {"event": event, "pet": duck.state, "ascii": duck.get_ascii(),
+            "xp": {"cur": cur, "total": total}, **extra}
 
 
 async def agent_think_loop():
@@ -72,16 +77,8 @@ Make it sound natural, sarcastic, or supportive depending on the situation.
         if "IDLE" not in msg.upper() and msg.strip():
             # broadcast    to    all    WebSocket    clients
             for ws in list(active_ws):
-                await ws.send_json({
-                    "event": "agent_message",
-                    "reply": msg.strip(),
-                    "pet": duck.state,
-                    "ascii": duck.get_ascii(),
-                    "xp": {
-                        "cur": duck.state["xp"] % 50,
-                        "total": 50
-                    }
-                })
+                await ws.send_json(pet_message("agent_message",
+                                               reply=msg.strip()))
 
 
 active_ws = set()
@@ -112,19 +109,12 @@ async def ws(websocket: WebSocket):
     try:
         while True:
             sensors = await asyncio.to_thread(read_sensors)
+            earned = await asyncio.to_thread(xp.earned)
             duck.set_mood(sensors)
-            # TODO: Actually use sensors to influence XP gain
-            duck.add_xp(random.randint(1, 4))
+            duck.set_xp(earned["total"])
             duck.save()
-            await websocket.send_json({
-                "event": "state",
-                "pet": duck.state,
-                "ascii": duck.get_ascii(),
-                "xp": {
-                    "cur": duck.state["xp"] % 50,
-                    "total": 50
-                }
-            })
+            await websocket.send_json(pet_message("state",
+                                                  today=earned["today"]))
             await asyncio.sleep(5)
     except WebSocketDisconnect:
         active_ws.discard(websocket)

@@ -1,5 +1,6 @@
 """python -m unittest discover tests"""
 import datetime as dt
+import json
 import pathlib
 import sqlite3
 import subprocess
@@ -10,7 +11,8 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 
-from brain import insights, machine  # noqa: E402
+from brain import insights, machine, xp  # noqa: E402
+from pet import state  # noqa: E402
 from sensors import firefox, git, runlog, signs, store  # noqa: E402
 
 NOW = 1_800_000_000
@@ -97,6 +99,52 @@ class Store(unittest.TestCase):
         self.assertLessEqual(len(got["values"]["cpu"]["avg"]), 301)
         self.assertEqual((got["values"]["cpu"]["avg"][0],
                           got["values"]["cpu"]["max"][0]), (20, 30))
+
+
+class XP(unittest.TestCase):
+    def past(self, runs=(), saves=(), commits=()):
+        return insights.History(list(runs), [], list(saves),
+                                {"/r": list(commits)}, {}, {}, {})
+
+    def test_each_kind_of_work(self):
+        past = self.past([run(i * 60, "l") for i in range(25)],
+                         [(NOW + 9000, "/r")], [NOW + 9300, NOW + 9400])
+        self.assertEqual(xp.score(past, [], NOW + 9999), {
+            "commits": 10, "commands": 4, "hands-on time": 24 + 6,
+            "coming back": 1, "CPU spikes": 0})
+        self.assertEqual(sum(xp.score(past, [], NOW - 1).values()), 0)
+
+    def test_spike_counts_once_it_is_over(self):
+        def spikes(*cpu):
+            rows = [{"at": NOW + at, "cpu": v} for at, v in cpu]
+            return xp.score(self.past(), rows, NOW + 9999)["CPU spikes"]
+        self.assertEqual(spikes((0, 90), (60, 95)), 0)
+        self.assertEqual(spikes((0, 90), (60, 95), (120, 10)), 3)
+        self.assertEqual(spikes((0, 90), (3600, 10)), 0)  # rda was off
+
+    def duck(self, saved):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = pathlib.Path(tmp.name, "memory.json")
+        path.write_text(json.dumps(saved))
+        patch = mock.patch.object(state, "SAVE_PATH", str(path))
+        patch.start()
+        self.addCleanup(patch.stop)
+        return state.Pet()
+
+    def test_random_xp_is_dropped_and_the_name_kept(self):
+        duck = self.duck({"name": "Bob", "xp": 4000, "level": 81, "form": "Elder"})
+        self.assertEqual((duck.state["name"], duck.state["xp"], duck.state["level"],
+                          duck.state["form"]), ("Bob", 0, 1, "Apprentice"))
+        duck.set_xp(50)
+        self.assertEqual((duck.state["level"], duck.xp_to_next()), (2, (0, 100)))
+        duck.set_xp(2300)
+        self.assertEqual((duck.state["level"], duck.state["form"],
+                          duck.xp_to_next()), (10, "Elder", (50, 500)))
+        duck.set_xp(2200)
+        self.assertEqual(duck.state["xp"], 2300)
+        duck.save()
+        self.assertEqual(state.Pet().state["xp"], 2300)
 
 
 class Activity(unittest.TestCase):

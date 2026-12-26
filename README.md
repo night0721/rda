@@ -75,15 +75,19 @@ server only answers to `localhost`.
 
 ## Information
 ### XP System
-Your actions directly affect the duck’s growth:
+Your actions directly affect the duck’s growth. XP is worked out from your history,
+so what you do while rda is closed counts too:
 
 | Event | XP Gain |
 |-----|--------|
 | Git commit | +5 |
 | 10 shell commands | +2 |
-| Active coding minute | +1 |
-| Long idle (recovery) | +1 |
-| CPU spike handled | +3 |
+| Hands-on minute | +1 |
+| Coming back after 30 idle minutes | +1 |
+| CPU spike handled (a calm minute after one above 60%) | +3 |
+
+Level 2 takes 50 XP, and every level after it takes 50 more than the one before.
+Hover over the XP bar to see what today brought in.
 
 ### Evolution System
 
