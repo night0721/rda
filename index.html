@@ -1,89 +1,701 @@
 <!doctype html>
-<html>
+<html lang="en">
 	<head>
 		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>RubberDuckAgent</title>
 		<style>
-body { font-family: monospace; background: #111; color: #eee; display: flex; justify-content: center; }
-.wrap { width: 900px; display: grid; grid-template-rows: auto 400px auto; gap: 12px; margin-top: 20px; }
-.panel { border: 2px solid #ffc107; border-radius: 12px; padding: 12px; background: #1a1a1a; }
-.chat { border-color: #00bcd4; overflow-y: auto; }
-.row { display: flex; justify-content: space-between; align-items: center; }
-.bar { height: 12px; background: #333; border-radius: 6px; overflow: hidden; }
-.fill { height: 100%; background: #6ee7b7; transition: width 0.3s; }
-input { flex: 1; padding: 10px; border: 2px solid #22c55e; border-radius: 8px; background: #000; color: #eee; }
-button { margin-left: 8px; padding: 10px 14px; border: none; border-radius: 8px; background: #22c55e; font-weight: 700; cursor: pointer; }
-.msg-user{ color:#c084fc } .msg-duck{ color:#22c55e }
+:root {
+	color-scheme: light;
+	--tile: #e3f0f4; --surface: #ffffff; --ink: #12303f; --ink-2: #4a6572;
+	--line: #cfdfe6; --water: #257de0; --deep: #a9cdf5; --duck: #ffc928;
+	--on-duck: #2b2100; --bad: #c22f30;
+	--h1: #cce3fd; --h2: #84b9f3; --h3: #338ced; --h4: #1b64be; --h5: #0e3d7e;
+	--sans: "Fira Sans", "Adwaita Sans", system-ui, sans-serif;
+	--mono: "Fira Mono", "Adwaita Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		color-scheme: dark;
+		--tile: #0c2430; --surface: #12303f; --ink: #e8f2f6; --ink-2: #a3bcc8;
+		--line: #28495a; --water: #4b9cf0; --deep: #1c527f; --duck: #ffc928;
+		--on-duck: #2b2100; --bad: #ff9a94;
+		--h1: #1b4763; --h2: #1b64be; --h3: #338ced; --h4: #84b9f3; --h5: #cce3fd;
+	}
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--tile); color: var(--ink); font: 14px/1.45 var(--sans); }
+h1, h2, h3, p, pre, ol { margin: 0; padding: 0; }
+h1 { font-size: 17px; line-height: 1.3; }
+h2 { font-size: 16px; line-height: 1.4; }
+h3 { font-size: 14px; line-height: 1.4; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--water); outline-offset: 2px; }
+.quiet { color: var(--ink-2); font-size: 13px; }
+code { font-family: var(--mono); font-size: 12.5px; }
+
+.top { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 12px 20px; }
+.who { width: 270px; white-space: nowrap; }
+.who > * { overflow: hidden; text-overflow: ellipsis; }
+.xp { width: 120px; }
+.xp-track { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.xp-fill { height: 100%; width: 0; background: var(--duck); transition: width .3s; }
+.range { display: flex; border: 1px solid var(--ink-2); border-radius: 8px; overflow: hidden; }
+.range label { cursor: pointer; }
+.range span { display: block; padding: 4px 11px; }
+.range input { position: absolute; opacity: 0; }
+.range input:checked + span { background: var(--ink); color: var(--tile); }
+.range input:focus-visible + span { outline: 3px solid var(--water); outline-offset: -3px; }
+.tabs { margin-left: auto; }
+.summary { flex: 1 1 100%; order: 1; font-size: 15px; text-wrap: pretty; }
+.notice { margin: 0 20px 12px; padding: 12px 16px; background: var(--surface); border-radius: 10px; }
+
+/* One view at a time, unless the window has room for all three (see below) */
+main { padding: 0 20px 16px; }
+.view { display: none; flex-direction: column; gap: 16px; min-width: 0; }
+body:has([value=now]:checked) #now, body:has([value=work]:checked) #work, body:has([value=graphs]:checked) #graphs { display: flex; }
+.bare .view > :not(.chat), .bare .tabs, .bare .summary { display: none; }
+.view > section { display: flex; flex-direction: column; min-width: 0; }
+.head { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; margin-bottom: 4px; }
+.head > :last-child:not(h2, p) { margin-left: auto; }
+.scroll { overflow: auto; min-height: 0; }
+
+/* The pond: hands-on time per day is the water, the duck floats on it */
+.pond { position: relative; height: 270px; }
+.pond svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pond text, .panels text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.duck { position: absolute; left: 0; top: 0; pointer-events: none; transition: transform .35s ease-out; }
+.duck pre { font: 700 13px/1.05 var(--mono); padding: 4px 7px 5px; background: var(--duck); color: var(--on-duck); border-radius: 8px 8px 14px 14px; }
+.says { position: absolute; left: 0; top: 0; width: max-content; max-width: min(460px, 100%); padding: 5px 12px; background: var(--surface); border: 2px solid var(--duck); border-radius: 12px; pointer-events: none; transition: transform .35s ease-out; }
+.says strong { display: block; line-height: 1.3; }
+
+.todo { list-style: none; }
+.todo li { border-bottom: 1px solid var(--line); }
+.todo summary { padding: 4px 0; cursor: pointer; }
+.todo summary:hover { color: var(--water); }
+.todo details[open] summary { font-weight: 600; }
+.todo details > :not(summary) { margin: 0 0 8px 16px; }
+.todo p { color: var(--ink-2); max-width: 70ch; overflow-wrap: anywhere; }
+.run { display: inline-flex; max-width: calc(100% - 16px); gap: 10px; align-items: baseline; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: inherit; text-decoration: none; cursor: pointer; text-align: left; }
+.run:hover { border-color: var(--water); }
+.run code { overflow-wrap: anywhere; }
+.run span { color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+
+.chat { height: 260px; padding: 10px 12px; background: var(--surface); border-radius: 12px; }
+#chat { flex: 1; min-height: 0; overflow-y: auto; margin-bottom: 8px; }
+#chat div { width: fit-content; max-width: 90%; margin: 0 0 6px; padding: 4px 10px; border-radius: 10px; overflow-wrap: anywhere; }
+#chat .msg-duck { background: var(--duck); color: var(--on-duck); }
+#chat .msg-user { margin-left: auto; border: 1px solid var(--line); }
+.chat form { display: flex; gap: 8px; }
+.chat input { flex: 1; min-width: 0; padding: 5px 10px; border: 1px solid var(--ink-2); border-radius: 8px; background: transparent; }
+.chat button { padding: 5px 14px; border: 0; border-radius: 8px; background: var(--ink); color: var(--tile); font-weight: 600; cursor: pointer; }
+
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 500; font-size: 13px; color: var(--ink-2); }
+th, td { padding: 3px 12px 3px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.scroll thead th { position: sticky; top: 0; background: var(--tile); }
+th:last-child, td:last-child { padding-right: 4px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.bar { width: 24%; }
+td.bar i { display: block; height: 12px; min-width: 2px; background: var(--water); border-radius: 0 4px 4px 0; }
+td.cut { max-width: 0; width: 30%; overflow: hidden; text-overflow: ellipsis; }
+.time .cut { width: 38%; }
+.warn { font-weight: 600; color: var(--bad); }
+
+.heat { table-layout: fixed; border-collapse: separate; border-spacing: 2px; }
+.heat th, .heat td { border: 0; padding: 0; font-size: 12px; line-height: 1.3; }
+.heat thead th { font-variant-numeric: tabular-nums; }
+.heat tr > :first-child { width: 32px; }
+.heat td { height: 17px; border-radius: 3px; background: var(--c, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.heat td[style] { box-shadow: none; }
+.key { display: flex; gap: 3px; align-items: center; }
+.key i { width: 16px; height: 10px; border-radius: 2px; }
+.key i:first-of-type { margin-left: 4px; } .key i:last-of-type { margin-right: 4px; }
+
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px 24px; }
+.panels > div { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.panels .quiet { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panels svg { display: block; width: 100%; height: 120px; }
+.link { padding: 0; border: 0; background: none; color: var(--ink-2); font-size: 13px; text-decoration: underline; cursor: pointer; }
+[popover] { width: min(420px, 90vw); max-height: 80vh; padding: 16px 20px; border: 1px solid var(--ink-2); border-radius: 12px; background: var(--surface); color: var(--ink); }
+
+/* Fill the window exactly. Long lists scroll in place, the page does not */
+@media (min-width: 700px) and (min-height: 480px) {
+	body { display: flex; flex-direction: column; height: 100dvh; }
+	main { flex: 1; min-height: 0; overflow: auto; }
+	.view { height: 100%; }
+	.pond { height: clamp(200px, 30vh, 340px); }
+	#now { display: none; grid-template: auto minmax(0, 1fr) / minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px 24px; }
+	body:has([value=now]:checked) #now { display: grid; }
+	#report { grid-column: 1 / -1; }
+	.chat { height: auto; min-height: 0; }
+	#insights { min-height: 0; }
+	#projects-box { flex: 0 1000 auto; min-height: 200px; } /* the longest list gives way first */
+	#fails { flex: 0 1 auto; min-height: 110px; }
+	#heat-box { flex: none; }
+	#graphs > section:not(.chat) { flex: 1 1 0; min-height: 0; }
+	.panels { flex: 1; min-height: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+	.panels svg { flex: 1 1 0; height: 0; min-height: 40px; }
+}
+@media (min-width: 1100px) and (max-height: 799px), (min-width: 1100px) and (max-width: 1699px) {
+	body:has([value=work]:checked) #work { display: grid; grid-template: auto minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); gap: 16px 32px; }
+	#projects-box { grid-row: 1 / -1; }
+	.panels { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* Room for everything. Keep in step with `roomy` in the script */
+@media (min-width: 1700px) and (min-height: 800px) {
+	.tabs { display: none; }
+	.summary { flex: 1 1 0; order: 0; }
+	main { display: grid; grid-template: minmax(0, 1fr) / repeat(3, minmax(0, 1fr)); gap: 32px; }
+	.view { display: flex !important; }
+	#report, #graphs > .chat { flex: none; }
+	#graphs > .chat { height: 170px; }
+}
+@media (max-width: 1099px) {
+	.top { column-gap: 16px; }
+	.who { width: 220px; }
+}
+@media (max-width: 699px) {
+	.tabs { margin-left: 0; }
+	.xp { width: 100px; }
+	#projects-box .scroll { max-height: 60vh; }
+	.time th:nth-child(2), .time .bar { display: none; }
+	.chat { order: 1; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 		</style>
 	</head>
-	<body>
-		<div class="wrap">
-			<div id="pet" class="panel"></div>
-			<div id="chat" class="panel chat"></div>
-			<div class="row">
-				<input id="msg" placeholder="Talk to your duck...">
-				<button id="send">Send</button>
+	<body class="bare">
+		<header class="top">
+			<div class="who">
+				<h1 id="name">Your duck</h1>
+				<p class="quiet" id="mood">Waking up</p>
 			</div>
+			<div class="xp">
+				<div class="xp-track"><div class="xp-fill" id="xp"></div></div>
+				<p class="quiet" id="xp-text">XP</p>
+			</div>
+			<p class="summary" id="summary"></p>
+			<div class="range tabs" role="radiogroup" aria-label="View">
+				<label><input type="radio" name="view" value="now" checked><span>Overview</span></label>
+				<label><input type="radio" name="view" value="work"><span>Work</span></label>
+				<label><input type="radio" name="view" value="graphs"><span>Graphs</span></label>
+			</div>
+			<div class="range" role="radiogroup" aria-label="Period">
+				<label><input type="radio" name="days" value="1"><span>Today</span></label>
+				<label><input type="radio" name="days" value="7"><span>7 days</span></label>
+				<label><input type="radio" name="days" value="30" checked><span>30 days</span></label>
+				<label><input type="radio" name="days" value="0"><span>Everything</span></label>
+			</div>
+		</header>
+		<div class="notice" id="notice" role="status" hidden></div>
+
+		<main>
+			<div class="view" id="now">
+				<section id="report">
+					<div class="head">
+						<h2>Hands-on time</h2>
+						<p class="quiet">Per day. An estimate, the clock stops after 15 quiet minutes</p>
+					</div>
+					<div class="pond" id="pond" tabindex="0" role="group" aria-label="Hands-on time per day. Use the left and right arrow keys to read each day.">
+						<svg id="water" aria-hidden="true"></svg>
+						<div class="says" id="says" aria-live="polite"></div>
+						<div class="duck" id="duck" aria-hidden="true"><pre id="ascii"></pre></div>
+					</div>
+				</section>
+				<section id="insights">
+					<div class="head"><h2>What the duck noticed</h2></div>
+					<ol class="todo scroll" id="todo"></ol>
+				</section>
+				<section class="chat" id="talk" aria-label="Talk to your duck">
+					<div id="chat" aria-live="polite"><div class="msg-duck">Explain it to me line by line. That is usually when you spot it.</div></div>
+					<form id="form">
+						<input id="msg" aria-label="Message to your duck" placeholder="What are you stuck on?" autocomplete="off">
+						<button>Send</button>
+					</form>
+				</section>
+			</div>
+
+			<div class="view" id="work">
+				<section id="projects-box">
+					<div class="head"><h2>Where the time went</h2></div>
+					<div class="scroll"><table class="time">
+						<thead><tr><th>Directory</th><th></th><th class="num">Time</th><th class="num">Commits</th><th class="num">Uncommitted</th><th class="num">Unpushed</th></tr></thead>
+						<tbody id="projects"></tbody>
+					</table></div>
+				</section>
+				<section id="heat-box">
+					<div class="head">
+						<h2>When you work</h2>
+						<p class="quiet" id="cell" aria-live="polite"></p>
+						<div class="key quiet" id="key"></div>
+					</div>
+					<table class="heat" id="heat"></table>
+				</section>
+				<section id="fails">
+					<div class="head">
+						<h2>What keeps failing</h2>
+						<p class="quiet">Leaves out Ctrl-C, closed windows and dropped ssh sessions</p>
+					</div>
+					<div class="scroll"><table>
+						<thead><tr><th>Command</th><th class="num">Failed</th><th class="num">Runs</th><th>Usual reason</th><th>Mostly in</th></tr></thead>
+						<tbody id="failures"></tbody>
+					</table></div>
+				</section>
+			</div>
+
+			<div class="view" id="graphs">
+				<section>
+					<div class="head">
+						<h2>Activity over time</h2>
+						<p class="quiet" id="activity-note"></p>
+						<button class="link" id="sites-open" type="button" popovertarget="sites-box">Sites you opened most</button>
+					</div>
+					<div class="panels" id="activity" tabindex="0" role="group" aria-label="Activity over time. Use the left and right arrow keys to read each point."></div>
+				</section>
+				<section>
+					<div class="head">
+						<h2>Your machine</h2>
+						<p class="quiet" id="machine-note"></p>
+					</div>
+					<div class="panels" id="machine" tabindex="0" role="group" aria-label="Machine readings over time. Use the left and right arrow keys to read each point."></div>
+				</section>
+			</div>
+		</main>
+
+		<div popover id="sites-box">
+			<table><thead><tr><th>Site</th><th class="num">Pages opened</th></tr></thead><tbody id="sites"></tbody></table>
 		</div>
 
 		<script>
-			const petBox=document.getElementById("pet")
-			const chat=document.getElementById("chat")
-			const msg=document.getElementById("msg")
-			const btn=document.getElementById("send")
+			const $ = id => document.getElementById(id)
+			const pond = $("pond")
+			let data = null, chosen = null, points = [], latest = 0, headroom = 0, noticed = ""
 
-			let ws;
-			function connect(){
-				ws=new WebSocket("ws://localhost:8000/ws");
-				ws.onopen=()=>console.log("WebSocket connected")
-				ws.onmessage = (e)=>{
-				  const d = JSON.parse(e.data)
-				  if(d.event === "state") renderPet(d)
-				  else if(d.event === "agent_message") {
-					 addMsg("duck", d.reply)
-					 renderPet(d)
-				  }
-				}
-
-				ws.onclose=()=>setTimeout(connect,2000)
+			// Everything from the log goes in as text, never as HTML
+			function el(tag, props = {}, ...kids) {
+				const node = Object.assign(document.createElement(tag), props)
+				node.append(...kids)
+				return node
 			}
-			connect()
+			const plural = (n, word) => `${n.toLocaleString("en")} ${word}${n === 1 ? "" : "s"}`
+			const time = s => s < 3570 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`
+			// Dates come as YYYY-MM-DD in local time
+			const day = (iso, opts) => new Date(iso + "T12:00").toLocaleDateString("en-GB", opts)
 
-			async function renderPet(d){
-				const {pet,ascii,xp}=d
-				const pct=Math.floor((xp.cur/xp.total)*100)
-				petBox.innerHTML=`
-					<div class="row"><div><b>🐤 ${pet.name}</b> (${pet.form} Lv.${pet.level})</div>
-					<div>Mood: <b>${pet.mood}</b></div></div>
-					<pre style="margin:10px 0">${ascii}</pre>
-					<div class="bar"><div class="fill" style="width:${pct}%"></div></div>
-					<div style="font-size:12px">${xp.cur}/${xp.total} (${pct}%)</div>`
+			// ---------------------- Live duck ----------------------
+
+			function connect() {
+				const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`)
+				ws.onmessage = e => {
+					const d = JSON.parse(e.data)
+					if (d.event === "agent_message") addMsg("duck", d.reply)
+					renderPet(d)
+				}
+				ws.onclose = () => setTimeout(connect, 2000)
 			}
 
-			function addMsg(role,text){
-					const div=document.createElement("div")
-					div.className=`msg-${role}`
-					div.textContent=`${role==="user"?">":"🐤"} ${text}`
-					chat.appendChild(div)
-					chat.scrollTop=chat.scrollHeight
-					}
-
-				btn.onclick = async() => {
-					const text = msg.value.trim()
-					if (!text) return
-					addMsg("user", text)
-					msg.value = ""
-					const r = await fetch("http://localhost:8000/chat", {
-						method:"POST",
-						headers: { "Content-Type": "application/json" },
-						body:JSON.stringify({ msg: text })
-					})
-					const j = await r.json()
-					addMsg("duck", j.reply)
-				}
-				msg.addEventListener("keydown", e => {
-				if(e.key==="Enter") btn.click()
+			function renderPet({ pet, ascii, xp }) {
+				// The art carries a quip after the beak, which reads better as a caption
+				let quip = ""
+				const art = ascii.split("\n").filter(l => l.trim()).map(line => {
+					const m = line.match(/^(.*?\)?[>=]+\S*)\s+(.*)$/)
+					if (!m) return line
+					quip = m[2]
+					return m[1]
 				})
+				$("ascii").textContent = art.join("\n")
+				$("name").textContent = `${pet.name}, level ${pet.level} ${pet.form.toLowerCase()}`
+				$("mood").textContent = `Feeling ${pet.mood}. ${quip}`
+				$("xp").style.width = `${xp.cur / xp.total * 100}%`
+				$("xp-text").textContent = `${xp.cur} of ${xp.total} XP`
+				if (data && !data.empty) float()
+			}
+
+			// ---------------------- Pond ----------------------
+
+			function drawPond() {
+				const w = pond.clientWidth, h = pond.clientHeight
+				if (!w) return // its tab is not open
+				speak()
+				// Leave room above the highest day for the duck and what it says
+				if (chosen === null) headroom = $("says").offsetHeight + $("duck").offsetHeight
+				const left = 36, right = w - 20, bottom = h - 24, top = Math.min(headroom, h * .6)
+				const days = data.days
+				const peak = Math.max(3600, ...days.map(d => d.seconds))
+				const step = [1, 2, 4, 6, 8, 12].find(s => peak / 3600 / s <= 3) || 12
+				const max = Math.ceil(peak / 3600 / step) * step * 3600
+				const x = i => days.length === 1 ? (left + right) / 2 : left + i * (right - left) / (days.length - 1)
+				const y = s => bottom - s / max * (bottom - top)
+				points = days.map((d, i) => ({ x: x(i), y: y(d.seconds) }))
+
+				const svg = $("water")
+				const add = (tag, attrs, text) => {
+					const n = document.createElementNS("http://www.w3.org/2000/svg", tag)
+					for (const k in attrs) n.setAttribute(k, attrs[k])
+					if (text) n.textContent = text
+					svg.append(n)
+				}
+				svg.replaceChildren()
+				svg.setAttribute("viewBox", `0 0 ${w} ${h}`)
+				for (let s = 0; s <= max; s += step * 3600) {
+					add("line", { x1: left, x2: right, y1: y(s), y2: y(s), stroke: "var(--line)" })
+					add("text", { x: left - 10, y: y(s) + 4, "text-anchor": "end" }, `${s / 3600} h`)
+				}
+				// Curves level off at every day, so they never overshoot a value
+				const pts = points.length > 1 ? points : [{ x: left, y: points[0].y }, { x: right, y: points[0].y }]
+				let d = `M${pts[0].x},${pts[0].y}`
+				for (let i = 1; i < pts.length; i++) {
+					const mid = (pts[i - 1].x + pts[i].x) / 2
+					d += `C${mid},${pts[i - 1].y} ${mid},${pts[i].y} ${pts[i].x},${pts[i].y}`
+				}
+				add("path", { d: `${d}L${pts.at(-1).x},${bottom}L${pts[0].x},${bottom}Z`, fill: "var(--deep)", opacity: .55 })
+				add("path", { d, fill: "none", stroke: "var(--water)", "stroke-width": 2 })
+				const every = Math.ceil(days.length / Math.max(2, Math.floor((right - left) / 90)))
+				for (let i = days.length - 1; i >= 0; i -= every) {
+					add("text", { x: x(i), y: h - 5, "text-anchor": i === days.length - 1 ? "end" : "middle" },
+						i === days.length - 1 ? "Today" : day(days[i].date, { day: "numeric", month: "short" }))
+				}
+				float()
+			}
+
+			function speak() {
+				const d = data.days[chosen ?? data.days.length - 1], says = $("says"), top = data.insights[0]
+				const lines = chosen === null && top
+					? [el("strong", { textContent: top.title }), el("span", { className: "quiet", textContent: top.detail })]
+					: [el("strong", { textContent: `${day(d.date, { weekday: "long", day: "numeric", month: "long" })}: ${d.seconds ? time(d.seconds) + " hands-on" : "no time logged"}` }),
+						el("span", { className: "quiet", textContent: `${plural(d.commands, "command")}, ${d.failed} failed, ${plural(d.commits, "commit")}${d.prompts ? `, ${plural(d.prompts, "Claude prompt")}` : ""}` })]
+				// Only touch the text when it changes, or screen readers repeat it
+				if (says.textContent !== lines.map(l => l.textContent).join("")) says.replaceChildren(...lines)
+			}
+
+			function float() {
+				const p = points[chosen ?? data.days.length - 1]
+				if (!p) return
+				speak()
+				const says = $("says"), duck = $("duck"), w = pond.clientWidth
+				const clamp = (v, size) => Math.max(0, Math.min(w - size, v - size / 2))
+				const dy = p.y - duck.offsetHeight + 8
+				duck.style.transform = `translate(${clamp(p.x, duck.offsetWidth)}px, ${dy}px)`
+				says.style.transform = `translate(${clamp(p.x, says.offsetWidth)}px, ${Math.max(0, dy - says.offsetHeight - 4)}px)`
+			}
+
+			function choose(i) {
+				chosen = i
+				float()
+			}
+			pond.addEventListener("pointermove", e => {
+				const x = e.clientX - pond.getBoundingClientRect().left
+				let best = 0
+				points.forEach((p, i) => { if (Math.abs(p.x - x) < Math.abs(points[best].x - x)) best = i })
+				if (best !== chosen) choose(best)
+			})
+			pond.addEventListener("pointerleave", () => choose(null))
+			pond.addEventListener("blur", () => choose(null))
+			pond.addEventListener("keydown", e => {
+				const last = data.days.length - 1, now = chosen ?? last
+				const to = { ArrowLeft: Math.max(0, now - 1), ArrowRight: Math.min(last, now + 1), Home: 0, End: last, Escape: null }[e.key]
+				if (to === undefined) return
+				e.preventDefault()
+				choose(to)
+			})
+			new ResizeObserver(() => { if (data && !data.empty) drawPond() }).observe(pond)
+
+			// ---------------------- Report ----------------------
+
+			function renderSummary() {
+				const t = data.totals, busiest = data.projects.find(p => p.repo && p.seconds)
+				const start = data.days.length === 1 ? "Today" : `Since ${day(data.from, { day: "numeric", month: "long" })}`
+				let text = `${start} you spent about ${time(t.seconds)} hands-on, ran ${plural(t.commands, "command")} and made ${plural(t.commits, "commit")}.`
+				if (busiest) text += ` ${busiest.name} got the most time of any repository.`
+				$("summary").textContent = text
+			}
+
+			function renderInsights() {
+				const now = JSON.stringify(data.insights)
+				if (now === noticed) return
+				noticed = now
+				const open = $("todo").querySelector("[open] summary")?.textContent
+				const items = data.insights.map(i => {
+					const box = el("details", { name: "insight", open: i.title === open }, el("summary", { textContent: i.title }), el("p", { textContent: i.detail }))
+					if (i.command) {
+						const label = el("span", { textContent: "Copy" })
+						const b = el("button", { className: "run", type: "button" }, el("code", { textContent: i.command }), label)
+						b.onclick = async () => {
+							try {
+								await navigator.clipboard.writeText(i.command)
+								label.textContent = "Copied"
+							} catch { label.textContent = "Select it to copy" }
+							setTimeout(() => label.textContent = "Copy", 1500)
+						}
+						box.append(b)
+					}
+					if (/^https?:/.test(i.link || "")) {
+						box.append(el("a", { className: "run", href: i.link, target: "_blank", rel: "noreferrer", textContent: "Open the page" }))
+					}
+					return el("li", {}, box)
+				})
+				$("todo").replaceChildren(...(items.length ? items
+					: [el("li", {}, el("p", { textContent: "Nothing stands out in this period. Try a longer one." }))]))
+			}
+
+			function renderProjects() {
+				const list = data.projects.filter(p => p.seconds >= 60 || p.unpushed)
+				const max = Math.max(...list.map(p => p.seconds), 1)
+				const count = (n, warn) => el("td", { className: "num" + (n && warn ? " warn" : ""), textContent: n ?? "" })
+				$("projects").replaceChildren(...list.map(p => {
+					const bar = el("i")
+					bar.style.width = `${p.seconds / max * 100}%`
+					return el("tr", {},
+						el("td", { className: "cut", title: p.path, textContent: p.path === "~" ? "Home directory" : p.name }),
+						el("td", { className: "bar" }, bar),
+						el("td", { className: "num", textContent: time(p.seconds) }),
+						count(p.commits), count(p.dirty), count(p.unpushed, true))
+				}))
+			}
+
+			function renderHeat() {
+				const names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+				const max = Math.max(...data.hours.flat(), 1)
+				const hour = h => String(h).padStart(2, "0") + ":00"
+				const head = el("tr", {}, el("th"), ...Array.from({ length: 24 }, (_, h) => el("th", { textContent: h % 3 ? "" : String(h).padStart(2, "0") })))
+				const rows = data.hours.map((row, d) => el("tr", {}, el("th", { scope: "row", textContent: names[d].slice(0, 3) }),
+					...row.map((n, h) => {
+						const text = `${names[d]} ${hour(h)} to ${hour((h + 1) % 24)}: ${plural(n, "command")}`
+						const td = el("td", { onpointerenter: () => $("cell").textContent = text })
+						td.setAttribute("aria-label", text)
+						if (n) td.style.setProperty("--c", `var(--h${Math.ceil(n / max * 5)})`)
+						return td
+					})))
+				$("heat").replaceChildren(el("thead", {}, head), el("tbody", {}, ...rows))
+				let best = [0, 0]
+				data.hours.forEach((r, d) => r.forEach((n, h) => { if (n > data.hours[best[0]][best[1]]) best = [d, h] }))
+				const busiest = `Busiest: ${names[best[0]]} ${hour(best[1])}, ${plural(data.hours[best[0]][best[1]], "command")}`
+				$("cell").textContent = busiest
+				$("heat").onpointerleave = () => $("cell").textContent = busiest
+				$("key").replaceChildren("1", ...[1, 2, 3, 4, 5].map(n => {
+					const i = el("i")
+					i.style.background = `var(--h${n})`
+					return i
+				}), String(max))
+			}
+
+			function renderFailures() {
+				$("fails").hidden = !data.failures.length
+				$("failures").replaceChildren(...data.failures.map(f => el("tr", {},
+					el("td", {}, el("code", { textContent: f.name })),
+					el("td", { className: "num", textContent: f.failed }),
+					el("td", { className: "num", textContent: f.runs }),
+					el("td", { className: "cut", title: f.why, textContent: f.why }),
+					el("td", { className: "cut", title: f.where }, el("code", { textContent: f.where })))))
+			}
+
+			// ---------------------- Small charts ----------------------
+
+			// Charts in one box share their x axis, so pointing at one reads all.
+			// row: { name, values, peaks?, summary, read(i) }, null where unknown
+			const boxes = {}
+			function panels(id, labels, rows, { bars, max, unit = "" }) {
+				const box = $(id)
+				if (!boxes[id]) {
+					const state = boxes[id] = { at: null }
+					const move = i => { if (i !== state.at) { state.at = i; state.mark() } }
+					box.addEventListener("pointermove", e => {
+						const svg = e.target.closest("svg")
+						if (!svg) return move(null)
+						const x = e.clientX - svg.getBoundingClientRect().left
+						move(Math.max(0, Math.min(state.n - 1, Math.floor((x - 34) / (svg.clientWidth - 34) * state.n))))
+					})
+					box.addEventListener("pointerleave", () => move(null))
+					box.addEventListener("blur", () => move(null))
+					box.addEventListener("keydown", e => {
+						const last = state.n - 1, now = state.at ?? last + 1
+						const to = { ArrowLeft: Math.max(0, now - 1), ArrowRight: Math.min(last, now + 1), Home: 0, End: last, Escape: null }[e.key]
+						if (to === undefined) return
+						e.preventDefault()
+						move(to)
+					})
+					new ResizeObserver(() => { if (state.width !== box.clientWidth || state.height !== box.clientHeight) state.draw?.() }).observe(box)
+				}
+				const state = boxes[id]
+				state.n = labels.length
+				if (state.at >= state.n) state.at = null
+				state.draw = () => {
+					state.width = box.clientWidth
+					if (!state.width) return // its tab is not open
+					const drawn = rows.map(row => {
+						const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+						svg.setAttribute("aria-hidden", "true")
+						const note = el("p", { className: "quiet", textContent: row.summary }) // takes its space before the chart is measured
+						return { row, svg, note, node: el("div", {}, el("h3", { textContent: row.name }), note, svg) }
+					})
+					box.replaceChildren(...drawn.map(d => d.node))
+					state.height = box.clientHeight
+					const marks = drawn.map(({ row, svg }) => {
+						const w = svg.clientWidth, h = svg.clientHeight, left = 34, top = 7, bottom = h - 18, slot = (w - left) / state.n
+						svg.setAttribute("viewBox", `0 0 ${w} ${h}`)
+						const add = (tag, attrs, text) => {
+							const n = document.createElementNS("http://www.w3.org/2000/svg", tag)
+							for (const k in attrs) n.setAttribute(k, attrs[k])
+							if (text) n.textContent = text
+							svg.append(n)
+							return n
+						}
+						const high = Math.max(1, ...row.values.filter(v => v !== null))
+						const size = 10 ** Math.floor(Math.log10(high))
+						const limit = max || Math.max(2, [1, 2, 4, 5, 10].find(m => m * size >= high) * size)
+						const x = i => left + (i + .5) * slot, y = v => bottom - Math.min(v, limit) / limit * (bottom - top)
+						for (const v of [0, limit / 2, limit]) {
+							add("line", { x1: left, x2: w, y1: y(v), y2: y(v), stroke: "var(--line)" })
+							add("text", { x: left - 6, y: y(v) + 4, "text-anchor": "end" }, v >= 1000 ? `${+(v / 1000).toFixed(1)}K` : String(v) + unit)
+						}
+						add("text", { x: left, y: h - 4 }, labels[0])
+						if (state.n > 1) add("text", { x: w, y: h - 4, "text-anchor": "end" }, labels.at(-1))
+						if (bars) {
+							const thick = Math.max(1, Math.min(24, slot - 2)), r = Math.min(4, thick / 2)
+							row.values.forEach((v, i) => {
+								if (!v) return
+								const l = x(i) - thick / 2, t = y(v), k = Math.min(r, bottom - t)
+								add("path", { d: `M${l},${bottom}V${t + k}q0,${-k} ${k},${-k}h${thick - 2 * k}q${k},0 ${k},${k}V${bottom}Z`, fill: "var(--water)" })
+							})
+						} else {
+							// Break the line wherever nothing was recorded
+							let run = []
+							const flush = () => {
+								if (run.length === 1) add("circle", { cx: x(run[0]), cy: y(row.values[run[0]]), r: 2, fill: "var(--water)" })
+								if (run.length > 1) {
+									const line = v => run.map(i => `${x(i)},${y(v[i])}`)
+									add("path", { d: `M${line(row.peaks).join("L")}L${line(row.values).reverse().join("L")}Z`, fill: "var(--deep)", opacity: .7 })
+									add("path", { d: `M${line(row.values).join("L")}`, fill: "none", stroke: "var(--water)", "stroke-width": 2, "stroke-linejoin": "round" })
+								}
+								run = []
+							}
+							row.values.forEach((v, i) => v === null ? flush() : run.push(i))
+							flush()
+						}
+						const cross = add("line", { y1: top, y2: bottom, stroke: "var(--ink)", visibility: "hidden" })
+						return i => {
+							cross.setAttribute("visibility", i === null ? "hidden" : "visible")
+							if (i !== null) { cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)) }
+						}
+					})
+					state.mark = () => drawn.forEach(({ row, note }, k) => {
+						marks[k](state.at)
+						note.textContent = state.at === null ? row.summary : `${labels[state.at]}: ${row.values[state.at] === null ? "not recorded" : row.read(state.at)}`
+					})
+					state.mark()
+				}
+				state.draw()
+			}
+
+			function renderActivity() {
+				const { unit, slots, rows } = data.activity
+				const label = {
+					hour: s => s.slice(11) + ":00",
+					day: s => day(s, { weekday: "short", day: "numeric", month: "short" }),
+					month: s => day(s + "-01", { month: "short", year: "numeric" })
+				}[unit]
+				$("activity-note").textContent = `Counted per ${unit}`
+				panels("activity", slots.map(label), rows.map(r => {
+					const total = r.counts.reduce((a, b) => a + b, 0)
+					const late = r.counts[0] === null ? ` since ${day(r.since, { day: "numeric", month: "short", year: "numeric" })}` : " in total"
+					return { name: r.name, values: r.counts, summary: `${total.toLocaleString("en")}${late}`, read: i => r.counts[i].toLocaleString("en") }
+				}), { bars: true })
+				$("sites-open").hidden = !data.sites.length
+				$("sites").replaceChildren(...data.sites.map(([host, n]) => el("tr", {}, el("td", { textContent: host }), el("td", { className: "num", textContent: n.toLocaleString("en") }))))
+			}
+
+			function renderMachine() {
+				const m = data.machine, names = { cpu: ["CPU", "%"], mem: ["Memory", "%"], temp: ["CPU temperature", " °C"], gpu: ["GPU", "%"] }
+				$("machine").hidden = m.minutes < 2
+				if (m.minutes < 2) {
+					$("machine-note").textContent = "Nothing recorded in this period yet. rda takes a reading every minute while it runs, so the first graphs show up in a couple of minutes."
+					return
+				}
+				const step = m.step < 3600 ? `${m.step / 60} min` : m.step < 86400 ? `${m.step / 3600} h` : `${m.step / 86400} d`
+				$("machine-note").textContent = `Average per ${step}, shaded up to the peak. Gaps: rda was off`
+				const n = m.values.cpu.avg.length, wide = m.step * n > 86400
+				const labels = Array.from({ length: n }, (_, i) => new Date((m.from + i * m.step) * 1000).toLocaleString("en-GB", m.step >= 86400
+					? { day: "numeric", month: "short" }
+					: { ...(wide ? { day: "numeric", month: "short" } : {}), hour: "2-digit", minute: "2-digit" }))
+				panels("machine", labels, Object.entries(m.values).map(([key, v]) => {
+					const [name, unit] = names[key], known = v.avg.filter(x => x !== null)
+					const mean = known.reduce((a, b) => a + b, 0) / known.length
+					return {
+						name, values: v.avg, peaks: v.max,
+						summary: `Average ${Math.round(mean)}${unit}, peak ${Math.round(Math.max(...v.max))}${unit}, last ${Math.round(known.at(-1))}${unit}`,
+						read: i => `${Math.round(v.avg[i])}${unit}, peak ${Math.round(v.max[i])}${unit}`
+					}
+				}), { max: 100 })
+			}
+
+			function show(ready, notice) {
+				document.body.classList.toggle("bare", !ready)
+				$("notice").hidden = !notice
+				$("notice").textContent = notice || ""
+			}
+
+			async function load() {
+				const days = document.querySelector("[name=days]:checked").value, turn = ++latest
+				let next
+				try {
+					const r = await fetch(`/api/insights?days=${days}`)
+					if (!r.ok) throw new Error(r.status)
+					next = await r.json()
+				} catch {
+					if (turn === latest) show(!!data && !data.empty, "The dashboard cannot reach rda. Check that ./run is still going, and this page will catch up on its own.")
+					return
+				}
+				if (turn !== latest) return // a newer period was picked meanwhile
+				if (data && data.days?.length !== next.days?.length) chosen = null
+				data = next
+				if (data.empty) {
+					show(false, `There are no commands in ${data.source} yet. Use the 90s shell for a while and insights will show up here.`)
+					return
+				}
+				show(true)
+				renderSummary(); renderInsights(); renderProjects(); renderHeat(); renderFailures(); drawPond(); renderActivity(); renderMachine()
+			}
+			document.querySelectorAll("[name=days]").forEach(r => r.onchange = load)
+			setInterval(load, 60000)
+
+			// ---------------------- Chat ----------------------
+
+			const history = []
+			function addMsg(role, text) {
+				$("chat").append(el("div", { className: `msg-${role}`, textContent: text }))
+				$("chat").scrollTop = $("chat").scrollHeight
+			}
+			$("form").onsubmit = async e => {
+				e.preventDefault()
+				const text = $("msg").value.trim()
+				if (!text) return
+				addMsg("user", text)
+				$("msg").value = ""
+				try {
+					const r = await fetch("/chat", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ msg: text, history: history.slice(-12) })
+					})
+					const answer = await r.json()
+					addMsg("duck", answer.reply)
+					// Leave notices about missing keys and errors out of the conversation
+					if (answer.ok) history.push({ role: "user", text }, { role: "duck", text: answer.reply })
+				} catch {
+					addMsg("duck", "I cannot hear you. Is ./run still going?")
+				}
+			}
+
+			// With room for everything, the chat goes under the graphs
+			const roomy = matchMedia("(min-width: 1700px) and (min-height: 800px)")
+			const seat = () => $(roomy.matches ? "graphs" : "now").append($("talk"))
+			roomy.onchange = seat
+			seat()
+
+			connect()
+			load()
 		</script>
 	</body>
 </html>

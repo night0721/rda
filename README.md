@@ -46,6 +46,9 @@ http://localhost:8000 then shows:
 - Commands, web pages, commits and Claude prompts per hour, day or month
 - CPU, memory, temperature and GPU over time, and which program was behind it
 
+On a window of at least 1700x800 everything is on one screen. Smaller windows get
+three tabs: Overview, Work and Graphs.
+
 To get the last 30 days in the terminal instead:
 ```sh
 python -m brain.insights
