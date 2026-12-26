@@ -61,8 +61,8 @@ counts for 15 minutes.
 
 | File | Used for |
 |------|----------|
-| `~/.90s_runlog` | Commands, failures and time (required) |
-| `~/.90s_cdhist` | Suggesting `j` queries that really resolve |
+| `~/.local/state/90s_runlog` | Commands, failures and time (required) |
+| `~/.local/state/90s_cdhist` | Suggesting `j` queries that really resolve |
 | `~/.rc` | Knowing what your aliases stand for |
 | `~/.claude/history.jsonl` | When and where you prompted Claude Code, not what you wrote |
 | `~/.local/state/nvim/undo` | When and where you last saved each file (needs `undofile`) |

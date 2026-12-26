@@ -1,16 +1,17 @@
 """Read what the 90s shell (https://github.com/night0721/90s) records.
 
-~/.90s_runlog   finished_at \t duration_ms \t exit_code \t cwd \t command
-~/.90s_cdhist   visited_at \t directory
-~/.rc           aliases, one name=value per line
+$XDG_STATE_HOME/90s_runlog   finished_at \t duration_ms \t exit_code \t cwd \t command
+$XDG_STATE_HOME/90s_cdhist   visited_at \t directory
+~/.rc                        aliases, one name=value per line
 """
 import os
 import pathlib
 from collections import namedtuple
 
 HOME = pathlib.Path.home()
-RUNLOG = HOME / ".90s_runlog"
-CDHIST = HOME / ".90s_cdhist"
+STATE = pathlib.Path(os.getenv("XDG_STATE_HOME") or HOME / ".local/state")
+RUNLOG = STATE / "90s_runlog"
+CDHIST = STATE / "90s_cdhist"
 ALIASES = HOME / ".rc"
 
 # end is when the command finished, start is derived from its duration

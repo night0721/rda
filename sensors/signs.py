@@ -9,10 +9,9 @@ import subprocess
 import time
 from collections import namedtuple
 
-from sensors.runlog import HOME, _cached
+from sensors.runlog import HOME, STATE, _cached
 
 CLAUDE = pathlib.Path(os.getenv("CLAUDE_CONFIG_DIR") or HOME / ".claude")
-STATE = pathlib.Path(os.getenv("XDG_STATE_HOME") or HOME / ".local/state")
 UNDO = STATE / "nvim/undo"
 
 Crash = namedtuple("Crash", "at name signal has_core")
