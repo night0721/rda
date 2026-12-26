@@ -1,8 +1,7 @@
 fastapi
 psutil
-requests
 uvicorn
 rich
 watchdog
-google-generativeai
+google-genai
 websockets

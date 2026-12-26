@@ -5,7 +5,7 @@ It watches your coding activity, system stats, and git commits — then reacts w
 
 # Features
 - Track coding activity via git commits, shell commands, idle time, CPU usage, files edited etc.
-- Chat with the duck using Ollama(local LLM)
+- Chat with the duck using Gemini
 - Pet dialogue generation with Gemini
 - Mood-based ASCII animations and messages
 - Web dashboard with ASCII duck, XP bar and chat interface
@@ -71,12 +71,8 @@ cd rda
 python -m venv env
 source env/bin/activate
 pip install -r requirements.txt
-# Set your GEMINI_API_KEY environment variable at "run" file
+# Set your GEMINI_API_KEY environment variable at "run" file (optional, lets the duck talk)
 ./run
-
-# In another terminal, start ollama server
-ollama pull phi3:mini
-ollama serve
 ```
 
 # Contributions

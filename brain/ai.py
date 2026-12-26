@@ -1,38 +1,35 @@
-import requests
-import json
+import os
+
+from google import genai
+from google.genai import types
+
+MODEL = "gemini-3.5-flash-lite"
+
+_client = None
 
 
-def duck_reply(prompt, mood):
-    """Query Ollama for a sarcastic rubber duck AI pet reply."""
-    sys_prompt = f"""
-    You are a sarcastic but helpful rubber duck AI pet,
-    living at the user's terminal.
-    Your current mood is {mood}. Keep responses under 2 sentences,
-    but please try to help the user to debug their code.
-    Respond briefly and with personality."
-    """
-    data = {
-        "model": "phi3:mini",
-        "prompt": f"{sys_prompt}\nUser: {prompt}\nDuck:",
-        "stream": True
-    }
+def available():
+    return bool(os.getenv("GEMINI_API_KEY"))
 
-    r = requests.post("http://localhost:11434/api/generate",
-                      json=data, stream=True)
-    reply = ""
 
-    for line in r.iter_lines():
-        # Skip empty lines
-        if line:
-            try:
-                chunk = json.loads(line.decode('utf-8'))
-                if 'response' in chunk:
-                    reply += chunk['response']
-                # Check if generation is done
-                if chunk.get('done', False):
-                    break
-            except json.JSONDecodeError as e:
-                print(f"Error decoding: {e}")
-                continue
+def ask(contents, system=None):
+    global _client
+    if _client is None:
+        _client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+    res = _client.models.generate_content(
+        model=MODEL, contents=contents,
+        config=types.GenerateContentConfig(system_instruction=system))
+    return (res.text or "").strip()
 
-    return reply.strip()
+
+def duck_reply(prompt, mood, history=()):
+    """Answer as the duck. history is [{"role": "user"|"duck", "text": ...}]."""
+    system = (
+        "You are a sarcastic but helpful rubber duck living in the user's "
+        f"terminal. Your current mood is {mood}. Help the user debug: ask the "
+        "one question that would narrow the problem down, or point at the "
+        "likely cause when it is clear. Keep it under 3 sentences.")
+    turns = [types.Content(role="user" if t["role"] == "user" else "model",
+                           parts=[types.Part(text=t["text"])])
+             for t in (*history, {"role": "user", "text": prompt})]
+    return ask(turns, system)
