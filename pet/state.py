@@ -2,8 +2,10 @@ import json
 import os
 import time
 import random
-import console
+from rich.console import Console
 from rich.panel import Panel
+
+console = Console()
 
 SAVE_PATH = "storage/memory.json"
 

@@ -3,7 +3,6 @@ psutil
 requests
 uvicorn
 rich
-console
 watchdog
 google-generativeai
 websockets
