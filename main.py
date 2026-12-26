@@ -3,7 +3,7 @@ import os
 import random
 from typing import Literal
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from pet.state import Pet
@@ -11,8 +11,10 @@ from sensors import git, system, shell, idle
 from brain import ai
 
 app = FastAPI()
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"],
-                   allow_headers=["*"])
+# The dashboard shows your shell history, so other websites must not read it:
+# no CORS, and only answer to local names.
+app.add_middleware(TrustedHostMiddleware,
+                   allowed_hosts=["localhost", "127.0.0.1"])
 
 duck = Pet()
 handler, observer = idle.start_watcher(".")
